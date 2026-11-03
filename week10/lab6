@@ -1,0 +1,339 @@
+-- Lab Work 6: SQL JOINs
+-- Student: Kamal Zhanserik
+-- Student ID: 25B031305
+-- PostgreSQL
+
+-- employees and projects already exist in public from older labs,
+-- so I use a separate schema for this lab
+DROP SCHEMA IF EXISTS lab6 CASCADE;
+CREATE SCHEMA lab6;
+SET search_path TO lab6;
+
+
+-- ==================== PART 1: SETUP ====================
+
+CREATE TABLE employees (
+    emp_id   INT PRIMARY KEY,
+    emp_name VARCHAR(50),
+    dept_id  INT,
+    salary   DECIMAL(10, 2)
+);
+
+CREATE TABLE departments (
+    dept_id   INT PRIMARY KEY,
+    dept_name VARCHAR(50),
+    location  VARCHAR(50)
+);
+
+CREATE TABLE projects (
+    project_id   INT PRIMARY KEY,
+    project_name VARCHAR(50),
+    dept_id      INT,
+    budget       DECIMAL(10, 2)
+);
+
+INSERT INTO employees (emp_id, emp_name, dept_id, salary) VALUES
+    (1, 'John Smith', 101, 50000),
+    (2, 'Jane Doe', 102, 60000),
+    (3, 'Mike Johnson', 101, 55000),
+    (4, 'Sarah Williams', 103, 65000),
+    (5, 'Tom Brown', NULL, 45000);
+
+INSERT INTO departments (dept_id, dept_name, location) VALUES
+    (101, 'IT', 'Building A'),
+    (102, 'HR', 'Building B'),
+    (103, 'Finance', 'Building C'),
+    (104, 'Marketing', 'Building D');
+
+INSERT INTO projects (project_id, project_name, dept_id, budget) VALUES
+    (1, 'Website Redesign', 101, 100000),
+    (2, 'Employee Training', 102, 50000),
+    (3, 'Budget Analysis', 103, 75000),
+    (4, 'Cloud Migration', 101, 150000),
+    (5, 'AI Research', NULL, 200000);
+
+
+-- ==================== PART 2: CROSS JOIN ====================
+
+-- Exercise 2.1
+SELECT e.emp_name, d.dept_name
+FROM employees e CROSS JOIN departments d;
+-- result: 20 rows. N x M = 5 employees x 4 departments = 20
+-- (Tom Brown is also here, cross join does not look at dept_id at all)
+
+-- Exercise 2.2
+-- a) comma notation
+SELECT e.emp_name, d.dept_name
+FROM employees e, departments d;
+
+-- b) inner join with TRUE condition
+SELECT e.emp_name, d.dept_name
+FROM employees e
+INNER JOIN departments d ON TRUE;
+-- both give the same 20 rows as 2.1
+
+-- Exercise 2.3
+-- every employee with every project (availability matrix)
+SELECT e.emp_name, p.project_name
+FROM employees e CROSS JOIN projects p
+ORDER BY e.emp_name, p.project_name;
+-- 5 x 5 = 25 rows
+
+
+-- ==================== PART 3: INNER JOIN ====================
+
+-- Exercise 3.1
+SELECT e.emp_name, d.dept_name, d.location
+FROM employees e
+INNER JOIN departments d ON e.dept_id = d.dept_id;
+-- result: 4 rows. Tom Brown is not here because his dept_id is NULL,
+-- NULL = 101 is not true, so he has no match. inner join keeps only matches.
+
+-- Exercise 3.2
+SELECT emp_name, dept_name, location
+FROM employees
+INNER JOIN departments USING (dept_id);
+-- with USING, dept_id becomes one column (with SELECT * you see it once),
+-- with ON there are two columns e.dept_id and d.dept_id.
+-- also with USING you write just dept_id, not e.dept_id
+
+-- Exercise 3.3
+SELECT emp_name, dept_name, location
+FROM employees
+NATURAL INNER JOIN departments;
+-- same result, joins on all columns with the same name (here only dept_id)
+
+-- Exercise 3.4
+SELECT e.emp_name, d.dept_name, p.project_name
+FROM employees e
+INNER JOIN departments d ON e.dept_id = d.dept_id
+INNER JOIN projects p ON d.dept_id = p.dept_id;
+-- 6 rows: IT has 2 employees and 2 projects -> 4 rows, HR 1, Finance 1
+-- Tom Brown (no dept), Marketing (no employees) and AI Research (no dept) are not shown
+
+
+-- ==================== PART 4: LEFT JOIN ====================
+
+-- Exercise 4.1
+SELECT e.emp_name, e.dept_id AS emp_dept, d.dept_id AS dept_dept, d.dept_name
+FROM employees e
+LEFT JOIN departments d ON e.dept_id = d.dept_id;
+-- 5 rows. Tom Brown is shown, but emp_dept, dept_dept and dept_name are NULL
+
+-- Exercise 4.2
+SELECT emp_name, dept_id, dept_name
+FROM employees
+LEFT JOIN departments USING (dept_id);
+
+-- Exercise 4.3
+-- employees without department
+SELECT e.emp_name, e.dept_id
+FROM employees e
+LEFT JOIN departments d ON e.dept_id = d.dept_id
+WHERE d.dept_id IS NULL;
+-- result: Tom Brown
+
+-- Exercise 4.4
+SELECT d.dept_name, COUNT(e.emp_id) AS employee_count
+FROM departments d
+LEFT JOIN employees e ON d.dept_id = e.dept_id
+GROUP BY d.dept_id, d.dept_name
+ORDER BY employee_count DESC;
+-- Marketing has 0. COUNT(e.emp_id) counts only not null values,
+-- COUNT(*) would give 1 for Marketing (wrong)
+
+
+-- ==================== PART 5: RIGHT JOIN ====================
+
+-- Exercise 5.1
+SELECT e.emp_name, d.dept_name
+FROM employees e
+RIGHT JOIN departments d ON e.dept_id = d.dept_id;
+-- 5 rows, Marketing is shown with emp_name NULL. Tom Brown is not shown
+
+-- Exercise 5.2
+-- same thing with LEFT JOIN, just swap the tables
+SELECT e.emp_name, d.dept_name
+FROM departments d
+LEFT JOIN employees e ON d.dept_id = e.dept_id;
+
+-- Exercise 5.3
+SELECT d.dept_name, d.location
+FROM employees e
+RIGHT JOIN departments d ON e.dept_id = d.dept_id
+WHERE e.emp_id IS NULL;
+-- result: Marketing, Building D
+
+
+-- ==================== PART 6: FULL JOIN ====================
+
+-- Exercise 6.1
+SELECT e.emp_name, e.dept_id AS emp_dept, d.dept_id AS dept_dept, d.dept_name
+FROM employees e
+FULL JOIN departments d ON e.dept_id = d.dept_id;
+-- 6 rows
+-- NULL on the left side (employee columns): Marketing - department without employees
+-- NULL on the right side (department columns): Tom Brown - employee without department
+
+-- Exercise 6.2
+SELECT d.dept_name, p.project_name, p.budget
+FROM departments d
+FULL JOIN projects p ON d.dept_id = p.dept_id;
+-- 6 rows: Marketing has no project, AI Research has no department
+
+-- Exercise 6.3
+SELECT
+    CASE
+        WHEN e.emp_id IS NULL THEN 'Department without employees'
+        WHEN d.dept_id IS NULL THEN 'Employee without department'
+        ELSE 'Matched'
+    END AS record_status,
+    e.emp_name,
+    d.dept_name
+FROM employees e
+FULL JOIN departments d ON e.dept_id = d.dept_id
+WHERE e.emp_id IS NULL OR d.dept_id IS NULL;
+-- 2 rows: Tom Brown and Marketing
+
+
+-- ==================== PART 7: ON vs WHERE ====================
+
+-- Exercise 7.1 (filter in ON)
+SELECT e.emp_name, d.dept_name, e.salary
+FROM employees e
+LEFT JOIN departments d ON e.dept_id = d.dept_id AND d.location = 'Building A';
+-- 5 rows: all employees, but only John and Mike got dept_name (IT),
+-- others have NULL because their department is not in Building A
+
+-- Exercise 7.2 (filter in WHERE)
+SELECT e.emp_name, d.dept_name, e.salary
+FROM employees e
+LEFT JOIN departments d ON e.dept_id = d.dept_id
+WHERE d.location = 'Building A';
+-- 2 rows: only John Smith and Mike Johnson
+-- difference: in 7.1 the filter is part of the join condition, so left join still
+-- keeps every employee. in 7.2 the join is done first and then WHERE removes rows
+-- where location is not 'Building A' (and NULL rows too), so it works like inner join
+
+-- Exercise 7.3
+SELECT e.emp_name, d.dept_name, e.salary
+FROM employees e
+INNER JOIN departments d ON e.dept_id = d.dept_id AND d.location = 'Building A';
+
+SELECT e.emp_name, d.dept_name, e.salary
+FROM employees e
+INNER JOIN departments d ON e.dept_id = d.dept_id
+WHERE d.location = 'Building A';
+-- both give the same 2 rows. inner join removes rows without match anyway,
+-- so it doesn't matter if the condition is in ON or WHERE
+
+
+-- ==================== PART 8: COMPLEX ====================
+
+-- Exercise 8.1
+SELECT d.dept_name, e.emp_name, e.salary, p.project_name, p.budget
+FROM departments d
+LEFT JOIN employees e ON d.dept_id = e.dept_id
+LEFT JOIN projects p ON d.dept_id = p.dept_id
+ORDER BY d.dept_name, e.emp_name;
+-- 7 rows. IT is repeated 4 times (2 employees x 2 projects),
+-- Marketing is shown with NULLs
+
+-- Exercise 8.2
+ALTER TABLE employees ADD COLUMN manager_id INT;
+
+UPDATE employees SET manager_id = 3 WHERE emp_id = 1;
+UPDATE employees SET manager_id = 3 WHERE emp_id = 2;
+UPDATE employees SET manager_id = NULL WHERE emp_id = 3;
+UPDATE employees SET manager_id = 3 WHERE emp_id = 4;
+UPDATE employees SET manager_id = 3 WHERE emp_id = 5;
+
+-- self join: the same table two times with different aliases
+SELECT e.emp_name AS employee, m.emp_name AS manager
+FROM employees e
+LEFT JOIN employees m ON e.manager_id = m.emp_id;
+-- Mike Johnson is the manager of everyone, his own manager is NULL
+-- (LEFT JOIN so that Mike is not lost)
+
+-- Exercise 8.3
+SELECT d.dept_name, AVG(e.salary) AS avg_salary
+FROM departments d
+INNER JOIN employees e ON d.dept_id = e.dept_id
+GROUP BY d.dept_id, d.dept_name
+HAVING AVG(e.salary) > 50000;
+-- IT 52500, HR 60000, Finance 65000
+
+
+-- ==================== LAB QUESTIONS ====================
+/*
+1. INNER JOIN returns only rows that have a match in both tables.
+   LEFT JOIN returns all rows from the left table, and if there is no match
+   the columns from the right table are NULL.
+
+2. When you need all combinations: for example all employees x all projects
+   for an availability matrix, all sizes x all colors for products,
+   or all days x all rooms for a schedule.
+
+3. In outer join the ON condition only decides which rows are matched,
+   the rows from the "kept" table stay anyway (with NULLs).
+   WHERE works after the join and removes rows, also the ones with NULLs.
+   In inner join rows without a match are removed in both cases,
+   so ON and WHERE give the same result.
+
+4. 5 * 10 = 50
+
+5. It joins on all columns that have the same name in both tables.
+
+6. - if someone adds a column with the same name later (like "name" or
+     "created_at"), the join silently changes and can return wrong rows
+   - you can't see from the query which columns are used
+   - columns with same name but different meaning are also joined
+
+7. SELECT * FROM B RIGHT JOIN A ON A.id = B.id
+
+8. When you need all rows from both tables, also the ones without a match,
+   for example to find unmatched records on both sides
+   (employees without departments AND departments without employees),
+   or to compare two lists.
+*/
+
+
+-- ==================== ADDITIONAL CHALLENGES ====================
+
+-- 1. FULL OUTER JOIN using UNION of LEFT and RIGHT
+SELECT e.emp_name, d.dept_name
+FROM employees e LEFT JOIN departments d ON e.dept_id = d.dept_id
+UNION
+SELECT e.emp_name, d.dept_name
+FROM employees e RIGHT JOIN departments d ON e.dept_id = d.dept_id;
+-- 6 rows, same as 6.1
+
+-- 2. employees in departments with more than one project
+SELECT e.emp_name, d.dept_name
+FROM employees e
+JOIN departments d ON e.dept_id = d.dept_id
+WHERE d.dept_id IN (
+    SELECT dept_id FROM projects
+    GROUP BY dept_id
+    HAVING COUNT(*) > 1
+);
+-- John Smith and Mike Johnson (IT has 2 projects)
+
+-- 3. org structure: employee -> manager -> manager's manager
+SELECT e.emp_name AS employee,
+       m1.emp_name AS manager,
+       m2.emp_name AS managers_manager
+FROM employees e
+LEFT JOIN employees m1 ON e.manager_id = m1.emp_id
+LEFT JOIN employees m2 ON m1.manager_id = m2.emp_id
+ORDER BY e.emp_id;
+
+-- 4. pairs of employees in the same department
+-- e1.emp_id < e2.emp_id so that each pair is only once and no (John, John)
+SELECT e1.emp_name AS employee_1, e2.emp_name AS employee_2, d.dept_name
+FROM employees e1
+JOIN employees e2 ON e1.dept_id = e2.dept_id AND e1.emp_id < e2.emp_id
+JOIN departments d ON e1.dept_id = d.dept_id;
+-- only one pair: John Smith and Mike Johnson (IT)
+
+SET search_path TO public;
